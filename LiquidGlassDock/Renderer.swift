@@ -180,3 +180,92 @@ final class DockRenderer: NSObject, MTKViewDelegate {
         cb.commit()
     }
 }
+
+final class DockMTKView: MTKView {
+    weak var renderer: DockRenderer?
+    var safeBottom: CGFloat = 0
+    private var lastTouch: CGPoint?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        renderer?.dockRect = DockMetrics.rect(in: bounds,
+                                              safeBottom: max(safeBottom, safeAreaInsets.bottom))
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        lastTouch = t.location(in: self)
+        handle(t, phase: .began)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        handle(t, phase: .moved)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        handle(t, phase: .ended)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        handle(t, phase: .cancelled)
+    }
+
+    private func handle(_ t: UITouch, phase: UITouch.Phase) {
+        guard let r = renderer else { return }
+        let pt = t.location(in: self)
+        let inDock = r.dockRect.insetBy(dx: -12, dy: -12).contains(pt)
+        switch phase {
+        case .began:
+            r.touchPoint = pt
+            r.touching = inDock
+        case .moved:
+            if let last = lastTouch {
+                let dy = Float((pt.y - last.y) / max(bounds.height, 1))
+                r.scroll += -dy
+            }
+            r.touchPoint = pt
+            r.touching = inDock
+        default:
+            r.touching = false
+        }
+        lastTouch = pt
+    }
+}
+
+struct DockMetalView: UIViewRepresentable {
+    let settings: RenderSettings
+    var safeBottom: CGFloat
+
+    final class Coordinator {
+        let renderer: DockRenderer
+        init(settings: RenderSettings) {
+            renderer = DockRenderer(settings: settings)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(settings: settings)
+    }
+
+    func makeUIView(context: Context) -> DockMTKView {
+        let view = DockMTKView(frame: .zero, device: context.coordinator.renderer.device)
+        view.renderer = context.coordinator.renderer
+        view.delegate = context.coordinator.renderer
+        view.colorPixelFormat = .bgra8Unorm
+        view.preferredFramesPerSecond = 60
+        view.isPaused = false
+        view.enableSetNeedsDisplay = false
+        view.isOpaque = true
+        view.backgroundColor = .black
+        view.safeBottom = safeBottom
+        return view
+    }
+
+    func updateUIView(_ uiView: DockMTKView, context: Context) {
+        uiView.safeBottom = safeBottom
+        uiView.setNeedsLayout()
+    }
+}
