@@ -1,0 +1,32 @@
+name: build-liquid-glass-dock
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'LiquidGlassDock/**'
+      - 'LiquidGlassDock.xcodeproj/**'
+      - 'build.sh'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: 构建 Liquid Glass Dock（未签名 IPA）
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidGlassDock-unsigned-ipa
+          path: LiquidGlassDock-unsigned.ipa
+          if-no-files-found: error
